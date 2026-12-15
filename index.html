@@ -174,9 +174,26 @@ $('#sound').onclick=()=>{
 
  sound=!sound;$('#sound').textContent='♫ SOUND: '+(sound?'ON':'OFF');
 
- if(sound){beep(260,.3);beep(390,.4)}
-
+if(sound){beep(260,.3);beep(390,.4);playMusic()}else{stopMusic()}
 };
+
+let musicTimer=null;
+let musicStep=0;
+
+function playMusic(){
+  if(!sound)return;
+
+  const notes=[392,494,587,494,440,392,330,392,494,587,659,587,494,440,392,330];
+
+  beep(notes[musicStep],0.32,'sine');
+  musicStep=(musicStep+1)%notes.length;
+
+  musicTimer=setTimeout(playMusic,420);
+}
+
+function stopMusic(){
+  clearTimeout(musicTimer);
+}
 
 const input={left:false,right:false,jump:false};
 
