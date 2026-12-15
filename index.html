@@ -391,7 +391,7 @@ function update(){
 
  p.x=Math.max(0,Math.min(world.length-p.w,p.x));
 
- if(input.jump&&!p.jumpLock&&p.ground){p.vy=-11.8;p.ground=false;p.jumpLock=true;beep(340,.12)}
+ if(input.jump&&!p.jumpLock!&&p.ground){p.vy=-11.8;p.ground=false;p.jumpLock=true;beep(340,.12)}
 
  if(!input.jump)p.jumpLock=false;
 
