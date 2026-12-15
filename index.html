@@ -1,0 +1,679 @@
+
+
+<!DOCTYPE html>
+
+<html lang="ru">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+
+<meta name="theme-color" content="#080812">
+
+<title>THE LAST LANTERN</title>
+
+<style>
+
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap');
+
+*{box-sizing:border-box}
+
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080812;color:#eee;font-family:'VT323',monospace;touch-action:none}
+
+#game{position:relative;width:100%;height:100dvh;background:#080812;overflow:hidden}
+
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+
+#hud{position:absolute;top:0;left:0;right:0;padding:13px 15px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:3;text-shadow:2px 2px #000}
+
+#title{font:10px 'Press Start 2P';color:#e9c879;line-height:1.8}
+
+#stats{text-align:right;font-size:21px;color:#e8e1c8;line-height:1.35}
+
+#sound{pointer-events:auto;background:#171728;color:#e8c879;border:1px solid #716044;padding:8px 10px;font:9px 'Press Start 2P';margin-top:7px}
+
+#message{position:absolute;top:18%;left:50%;transform:translateX(-50%);z-index:4;color:#f5d990;font:10px 'Press Start 2P';text-align:center;line-height:2;text-shadow:2px 2px #000;width:90%;pointer-events:none}
+
+#controls{position:absolute;bottom:18px;left:0;right:0;display:flex;justify-content:space-between;padding:0 20px;z-index:5;pointer-events:none}
+
+.pad{display:flex;gap:12px;pointer-events:auto}
+
+.control{width:66px;height:62px;background:#171728cc;border:2px solid #807052;color:#f3d994;font-size:32px;border-radius:12px;box-shadow:0 5px #090910;touch-action:none;user-select:none}
+
+.control:active{background:#53405e;transform:translateY(3px);box-shadow:0 2px #090910}
+
+#jump{width:84px;border-color:#a88b52;background:#33243dcc;font-size:13px;font-family:'Press Start 2P';line-height:1.5}
+
+#overlay{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;text-align:center;padding:22px;background:radial-gradient(ellipse,#21182eeb,#07070df5 75%)}
+
+#overlay.hidden{display:none}
+
+.panel{width:min(580px,100%);padding:30px 22px;border:2px solid #8e754a;background:#100f1c;box-shadow:0 0 50px #9d6c4833, inset 0 0 35px #37244155}
+
+.kicker{font:9px 'Press Start 2P';color:#d8b86e;line-height:2.2}
+
+h1{font:clamp(22px,6vw,42px) 'Press Start 2P';color:#e9cb83;line-height:1.6;margin:18px 0;text-shadow:4px 4px #3b233c}
+
+.panel p{font-size:23px;line-height:1.25;color:#c9c1d1;margin:18px 0}
+
+.start{border:2px solid #d2ae66;background:#392844;color:#fff0c4;padding:16px 18px;font:10px 'Press Start 2P';line-height:1.8;margin-top:12px}
+
+.small{font-size:17px!important;color:#958ca3!important}
+
+@media(min-width:850px){#controls{max-width:950px;left:50%;transform:translateX(-50%)}}
+
+</style>
+
+</head>
+
+<body>
+
+<div id="game">
+
+<canvas id="screen"></canvas>
+
+<div id="hud">
+
+ <div><div id="title">THE LAST<br>LANTERN</div><div id="sound">♫ SOUND: OFF</div></div>
+
+ <div id="stats">ЭТАП 1 / 4<br>✦ 0 &nbsp; ♥ ♥ ♥</div>
+
+</div>
+
+<div id="message"></div>
+
+<div id="controls">
+
+ <div class="pad">
+
+  <button class="control" id="left">◀</button>
+
+  <button class="control" id="right">▶</button>
+
+ </div>
+
+ <button class="control" id="jump">JUMP<br>↑</button>
+
+</div>
+
+<div id="overlay">
+
+ <div class="panel">
+
+  <div class="kicker">A PIXEL HORROR ADVENTURE</div>
+
+  <h1>THE LAST<br>LANTERN</h1>
+
+  <p>Последний огонёк ещё горит.<br>Но что-то в темноте уже заметило тебя...</p>
+
+  <p class="small">Беги. Прыгай. Не дай тьме погасить фонарь.</p>
+
+  <button class="start" id="start">НАЧАТЬ ПУТЕШЕСТВИЕ</button>
+
+  <p class="small">◀ ▶ — движение<br>JUMP — прыжок</p>
+
+ </div>
+
+</div>
+
+</div>
+
+<script>
+
+(()=>{
+
+const canvas=document.getElementById('screen'),ctx=canvas.getContext('2d');
+
+const $=s=>document.querySelector(s);
+
+const W=960,H=540;
+
+let scale=1,offsetX=0,offsetY=0;
+
+function resize(){
+
+ const d=Math.min(devicePixelRatio||1,2);
+
+ canvas.width=innerWidth*d;canvas.height=innerHeight*d;
+
+ scale=Math.max(canvas.width/W,canvas.height/H);
+
+ offsetX=(canvas.width-W*scale)/2;offsetY=(canvas.height-H*scale)/2;
+
+}
+
+addEventListener('resize',resize);resize();
+
+let audio=null,sound=false;
+
+function beep(f=300,d=.12,type='sine'){
+
+ if(!sound)return;
+
+ try{
+
+  audio=audio||new(window.AudioContext||window.webkitAudioContext)();
+
+  const o=audio.createOscillator(),g=audio.createGain();
+
+  o.type=type;o.frequency.setValueAtTime(f,audio.currentTime);
+
+  g.gain.setValueAtTime(.055,audio.currentTime);
+
+  g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+d);
+
+  o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+d);
+
+ }catch(e){}
+
+}
+
+$('#sound').onclick=()=>{
+
+ sound=!sound;$('#sound').textContent='♫ SOUND: '+(sound?'ON':'OFF');
+
+ if(sound){beep(260,.3);beep(390,.4)}
+
+};
+
+const input={left:false,right:false,jump:false};
+
+function bind(id,key){
+
+ const el=document.getElementById(id);
+
+ el.addEventListener('pointerdown',e=>{e.preventDefault();input[key]=true;el.setPointerCapture(e.pointerId)});
+
+ ['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,e=>{input[key]=false}));
+
+}
+
+bind('left','left');bind('right','right');bind('jump','jump');
+
+addEventListener('keydown',e=>{
+
+ if(['ArrowLeft','ArrowRight','ArrowUp',' ','a','d','w'].includes(e.key))e.preventDefault();
+
+ if(e.key==='ArrowLeft'||e.key==='a')input.left=true;
+
+ if(e.key==='ArrowRight'||e.key==='d')input.right=true;
+
+ if(e.key==='ArrowUp'||e.key===' '||e.key==='w')input.jump=true;
+
+});
+
+addEventListener('keyup',e=>{
+
+ if(e.key==='ArrowLeft'||e.key==='a')input.left=false;
+
+ if(e.key==='ArrowRight'||e.key==='d')input.right=false;
+
+ if(e.key==='ArrowUp'||e.key===' '||e.key==='w')input.jump=false;
+
+});
+
+const stages=[
+
+ {name:'ЗАБЫТАЯ ДЕРЕВНЯ',sky:'#111326',ground:'#292238',accent:'#c9a66a',length:3400},
+
+ {name:'ЛЕС ШЕПОТОВ',sky:'#101c20',ground:'#1b302c',accent:'#83c5a1',length:3700},
+
+ {name:'ЗАТОПЛЕННЫЙ СКЛЕП',sky:'#101b2c',ground:'#202e43',accent:'#86c8e8',length:3900},
+
+ {name:'СЕРДЦЕ ТЬМЫ',sky:'#241326',ground:'#302038',accent:'#e18c9e',length:4200}
+
+];
+
+let stage=0,world,player,camera=0,gameState='intro',collected=0,total=0,toastTimer=0,shake=0,frame=0;
+
+function makeWorld(n){
+
+ const length=stages[n].length;
+
+ const platforms=[{x:0,y:470,w:520,h:100},{x:620,y:470,w:390,h:100},{x:1110,y:470,w:440,h:100},{x:1650,y:470,w:420,h:100},{x:2180,y:470,w:420,h:100},{x:2720,y:470,w:680,h:100}];
+
+ const extra=[
+
+  [260,390,125],[710,365,130],[920,310,110],[1200,380,130],[1430,325,120],
+
+  [1740,370,130],[1930,305,120],[2260,365,130],[2460,310,130],[2860,380,140],[3100,320,120]
+
+ ];
+
+ extra.forEach(([x,y,w])=>platforms.push({x,y,w,h:20}));
+
+ const spikes=[
+
+  [390,450,60],[780,450,55],[1280,450,70],[1810,450,60],[2350,450,70],[2990,450,65]
+
+ ];
+
+ const enemies=[];
+
+ for(let i=0;i<7+n*2;i++){
+
+  const x=480+i*(length-650)/(7+n*2);
+
+  enemies.push({x,y:430,home:x,min:x-65,max:x+65,v:1.1+n*.18,alive:true,phase:i});
+
+ }
+
+ const wisps=[];
+
+ for(let i=0;i<18;i++){
+
+  wisps.push({x:180+i*185,y:280+(i%3)*48,got:false,phase:i*2});
+
+ }
+
+ const checkpoints=[1050,2150,2900];
+
+ return {length,platforms,spikes,enemies,wisps,checkpoints,exitX:length-120};
+
+}
+
+function resetPlayer(){
+
+ player={x:70,y:390,w:24,h:42,vx:0,vy:0,ground:false,hp:3,inv:0,checkpoint:70,facing:1,lantern:1};
+
+}
+
+function startGame(){
+
+ stage=0;collected=0;total=0;world=makeWorld(stage);resetPlayer();camera=0;
+
+ gameState='play';$('#overlay').classList.add('hidden');$('#message').textContent='';
+
+ updateHUD();beep(220,.3);
+
+}
+
+$('#start').onclick=startGame;
+
+function say(t){
+
+ $('#message').textContent=t;toastTimer=130;
+
+}
+
+function updateHUD(){
+
+ $('#stats').innerHTML='ЭТАП '+(stage+1)+' / 4<br>✦ '+collected+' &nbsp; '+('♥ '.repeat(player.hp));
+
+}
+
+function rect(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
+
+function hurt(){
+
+ if(player.inv>0)return;
+
+ player.hp--;player.inv=100;shake=14;beep(90,.3,'sawtooth');
+
+ if(player.hp<=0){gameOver();return}
+
+ player.x=player.checkpoint;player.y=380;player.vy=0;
+
+ say('ТЬМА КОСНУЛАСЬ ТЕБЯ...');
+
+ updateHUD();
+
+}
+
+function gameOver(){
+
+ gameState='dead';
+
+ $('#overlay').classList.remove('hidden');
+
+ $('.panel').innerHTML='<div class="kicker">THE DARKNESS FOUND YOU</div><h1>ПОГАСШИЙ<br>ФОНАРЬ</h1><p>Тьма поглотила этот мир...<br>Но история ещё может измениться.</p><button class="start" id="restart">ПОПРОБОВАТЬ СНОВА</button>';
+
+ $('#restart').onclick=startGame;
+
+}
+
+function nextStage(){
+
+ stage++;
+
+ if(stage>=4){winGame();return}
+
+ world=makeWorld(stage);resetPlayer();camera=0;
+
+ say(stages[stage].name);updateHUD();beep(240,.4);beep(360,.5);
+
+}
+
+function winGame(){
+
+ gameState='win';$('#overlay').classList.remove('hidden');
+
+ $('.panel').innerHTML='<div class="kicker">YOU BROUGHT BACK THE LIGHT</div><h1>THE LAST<br>LANTERN</h1><p>Ты прошёл через четыре мира и не позволил тьме погасить последний огонёк.</p><p>✦ Собрано светлячков: '+collected+' ✦</p><button class="start" id="restart">ИГРАТЬ СНОВА</button>';
+
+ $('#restart').onclick=startGame;beep(520,.6);beep(660,.8);
+
+}
+
+function update(){
+
+ if(gameState!=='play')return;
+
+ frame++;
+
+ const p=player;
+
+ const speed=3.6;
+
+ p.vx=(input.right?speed:0)-(input.left?speed:0);
+
+ if(p.vx)p.facing=Math.sign(p.vx);
+
+ p.x+=p.vx;
+
+ p.x=Math.max(0,Math.min(world.length-p.w,p.x));
+
+ if(input.jump&&!p.jumpLock&&p.ground){p.vy=-11.8;p.ground=false;p.jumpLock=true;beep(340,.12)}
+
+ if(!input.jump)p.jumpLock=false;
+
+ p.vy+=.48;p.vy=Math.min(p.vy,12);
+
+ const oldY=p.y;p.y+=p.vy;p.ground=false;
+
+ world.platforms.forEach(pl=>{
+
+  if(p.x+p.w>pl.x&&p.x<pl.x+pl.w&&oldY+p.h<=pl.y+8&&p.y+p.h>=pl.y&&p.vy>=0){
+
+   p.y=pl.y-p.h;p.vy=0;p.ground=true;
+
+  }
+
+ });
+
+ if(p.y>650){hurt();p.y=380}
+
+ world.spikes.forEach(([x,y,w])=>{
+
+  if(rect({x:p.x+4,y:p.y+28,w:p.w-8,h:14},{x,y,w,h:24}))hurt();
+
+ });
+
+ world.enemies.forEach(e=>{
+
+  if(!e.alive)return;
+
+  e.x+=e.v;
+
+  if(e.x<e.min||e.x>e.max)e.v*=-1;
+
+  if(rect(p,{x:e.x,y:e.y,w:30,h:35})){
+
+   if(p.vy>1&&p.y+p.h<e.y+20){e.alive=false;p.vy=-8;beep(160,.2,'square')}
+
+   else hurt();
+
+  }
+
+ });
+
+ world.wisps.forEach(w=>{
+
+  if(w.got)return;
+
+  w.phase+=.05;
+
+  if(rect(p,{x:w.x,y:w.y+Math.sin(w.phase)*8,w:18,h:18})){
+
+   w.got=true;collected++;beep(650,.18);updateHUD();
+
+  }
+
+ });
+
+ world.checkpoints.forEach(cp=>{
+
+  if(p.x>cp&&p.checkpoint<cp){p.checkpoint=cp;say('КОНТРОЛЬНАЯ ТОЧКА');beep(480,.3)}
+
+ });
+
+ if(p.x>world.exitX){nextStage();return}
+
+ p.inv=Math.max(0,p.inv-1);
+
+ camera+=(Math.max(0,Math.min(world.length-W,p.x-350))-camera)*.09;
+
+ if(toastTimer>0){toastTimer--;if(toastTimer===0)$('#message').textContent=''}
+
+ updateHUD();
+
+}
+
+function pixel(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
+
+function drawBackground(){
+
+ const s=stages[stage];
+
+ const grad=ctx.createLinearGradient(0,0,0,H);
+
+ grad.addColorStop(0,s.sky);grad.addColorStop(1,'#080811');
+
+ ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+
+ // moon
+
+ ctx.fillStyle='#c9c0a033';ctx.beginPath();ctx.arc(760-camera*.08,105,55,0,Math.PI*2);ctx.fill();
+
+ ctx.fillStyle='#e7d8b822';ctx.beginPath();ctx.arc(760-camera*.08,105,43,0,Math.PI*2);ctx.fill();
+
+ // distant silhouettes
+
+ for(let i=0;i<14;i++){
+
+  let x=((i*180-camera*.2)%(W+200)+W+200)%(W+200)-80;
+
+  ctx.fillStyle=stage===1?'#10251f':'#171525';
+
+  ctx.beginPath();ctx.moveTo(x,390);ctx.lineTo(x+45,170+(i%4)*35);ctx.lineTo(x+95,390);ctx.fill();
+
+  if(stage===1){
+
+   pixel(x+35,240,9,90,'#0b1717');pixel(x+8,280,65,8,'#0b1717');
+
+  }
+
+ }
+
+ // stars
+
+ for(let i=0;i<75;i++){
+
+  let x=(i*137-camera*.05)%(W+20);
+
+  let y=(i*71)%260;
+
+  pixel(x,y,2,2,i%4===0?'#b9a7a5':'#ffffff55');
+
+ }
+
+}
+
+function drawWorld(){
+
+ const s=stages[stage];
+
+ world.platforms.forEach(pl=>{
+
+  let x=pl.x-camera;
+
+  if(x+pl.w<0||x>W)return;
+
+  pixel(x,pl.y,pl.w,pl.h,s.ground);
+
+  pixel(x,pl.y,pl.w,7,s.accent);
+
+  for(let i=0;i<pl.w;i+=24){
+
+   pixel(x+i,pl.y+13,3,4,'#ffffff14');
+
+   pixel(x+i+9,pl.y+30,5,3,'#00000035');
+
+  }
+
+ });
+
+ world.spikes.forEach(([x,y,w])=>{
+
+  x-=camera;
+
+  for(let a=0;a<w;a+=18){
+
+   ctx.fillStyle='#b8adb8';ctx.beginPath();ctx.moveTo(x+a,y+22);ctx.lineTo(x+a+9,y);ctx.lineTo(x+a+18,y+22);ctx.fill();
+
+   pixel(x+a+7,y+20,4,3,'#5e5263');
+
+  }
+
+ });
+
+ world.checkpoints.forEach(cp=>{
+
+  let x=cp-camera;
+
+  pixel(x,405,5,65,'#5a4a39');pixel(x+5,407,20,13,'#e7c879');
+
+  pixel(x+8,410,7,6,'#fff0bd');
+
+ });
+
+ world.wisps.forEach(w=>{
+
+  if(w.got)return;
+
+  let x=w.x-camera,y=w.y+Math.sin(w.phase+frame*.04)*8;
+
+  ctx.fillStyle='#ffdc87';ctx.globalAlpha=.35;
+
+  ctx.beginPath();ctx.arc(x+8,y+8,17,0,Math.PI*2);ctx.fill();
+
+  ctx.globalAlpha=1;pixel(x+5,y+5,8,8,'#ffe9a3');pixel(x+7,y+2,4,3,'#fff');
+
+ });
+
+ world.enemies.forEach(e=>{
+
+  if(!e.alive)return;
+
+  let x=e.x-camera,y=e.y+Math.sin(frame*.08+e.phase)*4;
+
+  // ghost
+
+  pixel(x+7,y,17,9,'#b5b1c9');pixel(x+3,y+8,25,17,'#89849f');
+
+  pixel(x,y+18,7,10,'#89849f');pixel(x+10,y+23,6,9,'#89849f');pixel(x+22,y+19,7,10,'#89849f');
+
+  pixel(x+9,y+10,4,5,'#211b32');pixel(x+20,y+10,4,5,'#211b32');
+
+  pixel(x+10,y+11,2,2,'#ffb3a5');pixel(x+21,y+11,2,2,'#ffb3a5');
+
+ });
+
+ // exit gate
+
+ let ex=world.exitX-camera;
+
+ pixel(ex,355,58,115,'#4a344f');pixel(ex+7,365,44,105,'#100d1a');
+
+ pixel(ex+12,374,34,90,'#d7b76c');pixel(ex+18,385,22,80,'#271b35');
+
+ pixel(ex+24,410,5,5,'#fff0ad');
+
+}
+
+function drawPlayer(){
+
+ const p=player,x=p.x-camera,y=p.y;
+
+ if(p.inv>0&&Math.floor(frame/5)%2===0)return;
+
+ // shadow
+
+ pixel(x+2,y+39,25,5,'#00000066');
+
+ // cloak
+
+ pixel(x+5,y+13,15,20,'#30243d');pixel(x+2,y+28,21,13,'#21192e');
+
+ pixel(x,y+38,25,4,'#0b0a12');
+
+ // hood
+
+ pixel(x+5,y+2,15,15,'#15121e');pixel(x+8,y,10,5,'#292035');
+
+ // face
+
+ pixel(x+9,y+8,8,7,'#c7a98f');pixel(x+10,y+10,2,2,'#17111c');pixel(x+15,y+10,2,2,'#17111c');
+
+ // scarf
+
+ pixel(x+5,y+17,15,4,'#b48b55');
+
+ // lantern glow
+
+ ctx.globalAlpha=.25;
+
+ ctx.fillStyle='#ffd36d';ctx.beginPath();ctx.arc(x+(p.facing>0?29:-5),y+23,22,0,Math.PI*2);ctx.fill();
+
+ ctx.globalAlpha=1;
+
+ pixel(x+(p.facing>0?25:-5),y+18,7,10,'#dba84e');
+
+ pixel(x+(p.facing>0?27:-3),y+20,3,5,'#fff1a8');
+
+}
+
+function drawOverlay(){
+
+ // vignette
+
+ const g=ctx.createRadialGradient(W/2,H/2,120,W/2,H/2,550);
+
+ g.addColorStop(0,'transparent');g.addColorStop(1,'#000000aa');
+
+ ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+
+}
+
+function render(){
+
+ ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#080812';ctx.fillRect(0,0,canvas.width,canvas.height);
+
+ ctx.setTransform(scale,0,0,scale,offsetX,offsetY);
+
+ if(gameState==='intro'){drawBackground();drawOverlay();return}
+
+ drawBackground();drawWorld();drawPlayer();drawOverlay();
+
+ if(gameState==='play'){
+
+  // lantern charge indicator
+
+  pixel(20,88,100,5,'#39313f');pixel(20,88,Math.max(0,100-player.hp*25),5,'#d9b66d');
+
+ }
+
+}
+
+function loop(){update();render();requestAnimationFrame(loop)}
+
+loop();
+
+})();
+
+</script>
+
+</body>
+
+</html>
